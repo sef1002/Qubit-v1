@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Qubit Lab: Rabi, Ramsey and how well can T2 be measured — Yousef Fayad</title>
+  <meta name="description" content="A single qubit on the Bloch sphere, built from the equations up: Rabi oscillations, T1 and T2, Ramsey and echo experiments, and a Monte Carlo study of how precisely T2 can be measured.">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+<div class="page">
+
+<header class="masthead">
+  <nav class="crumb" aria-label="Page">
+    <a href="https://sef1002.github.io/fs/">Fourier series</a>
+    <a href="https://sef1002.github.io/dft/">Digital filter designer</a>
+    <a href="https://sef1002.github.io/em/">Maxwell portfolio</a>
+    <a href="#notes">Read the notes</a>
+    <span class="here">Figures 1–3</span>
+  </nav>
+  <h1>Qubit Lab</h1>
+  <p class="dek">A single qubit, from the equation of motion up to a question you can't answer by looking: how precisely can an experiment measure how long it stays coherent?</p>
+  <p class="byline">Yousef Fayad · two-level systems, Rabi oscillations, T<sub>1</sub>, T<sub>2</sub>, Ramsey and echo</p>
+  <ul class="legend" aria-label="Colour key">
+    <li><i class="l-out"></i>qubit state, fit</li>
+    <li><i class="l-mask"></i>the drive (rotation axis)</li>
+    <li><i class="l-in"></i>measured data</li>
+    <li><i class="l-true"></i>exact answer</li>
+  </ul>
+</header>
+
+<div class="toolbar" role="group" aria-label="Qubit and drive controls">
+  <div class="tb-row">
+    <label class="ctl"><span class="name">Rabi rate</span><input type="range" id="fr" min="0.2" max="5" step="0.1" value="1"><output id="frOut" for="fr"></output></label>
+    <label class="ctl"><span class="name">Detuning Δ</span><input type="range" id="dl" min="-3" max="3" step="0.1" value="0"><output id="dlOut" for="dl"></output></label>
+    <button class="btn primary" id="play" type="button" aria-pressed="true">Pause</button>
+  </div>
+  <div class="tb-row">
+    <label class="ctl"><span class="name">T<sub>1</sub></span><input type="range" id="t1" min="1" max="60" step="0.5" value="8"><output id="t1Out" for="t1"></output></label>
+    <label class="ctl"><span class="name">T<sub>2</sub></span><input type="range" id="t2" min="0.5" max="60" step="0.5" value="5"><output id="t2Out" for="t2"></output></label>
+    <label class="ctl"><span class="name">Play speed</span><input type="range" id="spd" min="0.2" max="3" step="0.1" value="1"><output id="spdOut" for="spd"></output></label>
+  </div>
+</div>
+
+<figure class="figure" id="fig1">
+  <div class="fig-grid">
+    <canvas id="fBloch" class="sq grab" role="img" aria-label="Bloch sphere with the qubit state vector and the drive axis"></canvas>
+    <canvas id="fRabi" class="sq" role="img" aria-label="Probability of finding the qubit in state 1 against time"></canvas>
+  </div>
+  <figcaption><strong>Figure 1. One qubit under a drive.</strong> Left: the Bloch sphere. The <span class="c-out">blue arrow</span> is the qubit's state; the <span class="c-mask">amber dashed line</span> is the axis the drive turns it about. Top of the sphere is |0⟩, bottom is |1⟩. Right: the probability of finding |1⟩ at time t. The <span class="c-out">blue curve</span> is the full simulation with decay; the grey dashed curve is the textbook formula without it. <span class="tip">Drag the sphere to turn it. Space plays or pauses.</span></figcaption>
+</figure>
+
+<div class="readout">
+  <div class="stat"><div class="k">Effective rate</div><div class="v" id="r1Eff">–</div><div class="s">Ω<sub>eff</sub>/2π = √(Ω²+Δ²)/2π</div></div>
+  <div class="stat"><div class="k">Rabi period</div><div class="v" id="r1Per">–</div><div class="s">2π / Ω<sub>eff</sub></div></div>
+  <div class="stat"><div class="k">Highest P<sub>1</sub> (no decay)</div><div class="v" id="r1Max">–</div><div class="s">Ω² / Ω<sub>eff</sub>²</div></div>
+  <div class="stat out"><div class="k">P<sub>1</sub> now</div><div class="v" id="r1P">–</div><div class="s" id="r1T">–</div></div>
+  <div class="stat out"><div class="k">Arrow length</div><div class="v" id="r1Len">–</div><div class="s">|r|; 1 is a pure state</div></div>
+  <div class="stat"><div class="k">Solver check</div><div class="v" id="r1Err">–</div><div class="s">RK4 vs exact solution</div></div>
+</div>
+
+<div class="options">
+  <span class="cap">Measurement settings (Figures 2 and 3)</span>
+  <div class="tb-row">
+    <div class="grp"><span class="name">Experiment</span>
+      <fieldset class="seg" aria-label="Experiment"><input type="radio" name="seq" id="seq-ramsey" value="ramsey" checked><label for="seq-ramsey">Ramsey</label><input type="radio" name="seq" id="seq-echo" value="echo"><label for="seq-echo">Spin echo</label></fieldset>
+    </div>
+    <label class="ctl" id="rdWrap"><span class="name">Ramsey detuning</span><input type="range" id="rd" min="0.1" max="2" step="0.05" value="0.3"><output id="rdOut" for="rd"></output></label>
+    <label class="ctl"><span class="name">Detuning noise</span><input type="range" id="qs" min="0" max="0.5" step="0.01" value="0"><output id="qsOut" for="qs"></output></label>
+  </div>
+  <div class="tb-row">
+    <label class="ctl"><span class="name">Shots per point</span><input type="range" id="shots" min="1" max="3" step="0.05" value="2"><output id="shotsOut" for="shots"></output></label>
+    <label class="ctl"><span class="name">Delay points</span><input type="range" id="npts" min="8" max="60" step="1" value="25"><output id="nptsOut" for="npts"></output></label>
+    <label class="ctl"><span class="name">Longest delay</span><input type="range" id="tw" min="0.2" max="6" step="0.1" value="3"><output id="twOut" for="tw"></output></label>
+    <button class="btn small" id="newrun" type="button">New run</button>
+  </div>
+</div>
+
+<figure class="figure" id="fig2">
+  <canvas id="fExp" class="tall" role="img" aria-label="Simulated Ramsey or echo data with error bars, the true curve and the fitted curve"></canvas>
+  <figcaption><strong>Figure 2. A simulated experiment.</strong> Each <span class="c-in">dot</span> is the fraction of shots that found |1⟩ after a given delay, with its shot-noise error bar. The grey dashed curve is what the qubit really does (the Bloch equations with real pulses). The <span class="c-out">blue curve</span> is a least-squares fit, which is all an experimenter ever sees. Below: how far the data sit from the fit. <span class="tip">Press New run for another set of shots.</span></figcaption>
+</figure>
+
+<div class="readout">
+  <div class="stat"><div class="k">True T<sub>2</sub></div><div class="v" id="r2True">–</div><div class="s">what the simulation uses</div></div>
+  <div class="stat out" id="r2FitBox"><div class="k">Fitted decay time</div><div class="v" id="r2Fit">–</div><div class="s" id="r2FitS">–</div></div>
+  <div class="stat" id="r2ZBox"><div class="k">Off by</div><div class="v" id="r2Z">–</div><div class="s">in fit uncertainties</div></div>
+  <div class="stat"><div class="k">Fringe frequency</div><div class="v" id="r2F">–</div><div class="s" id="r2FS">–</div></div>
+  <div class="stat" id="r2NBox"><div class="k">Sampling limit</div><div class="v" id="r2N">–</div><div class="s">1 / (2 · delay step)</div></div>
+  <div class="stat"><div class="k">Total shots</div><div class="v" id="r2Shots">–</div><div class="s">points × shots</div></div>
+</div>
+
+<figure class="figure" id="fig3">
+  <div class="fig-grid">
+    <canvas id="fMCa" class="r43" role="img" aria-label="Relative error of the fitted T2 against shots per point, log-log"></canvas>
+    <canvas id="fMCb" class="r43" role="img" aria-label="Relative error of the fitted T2 against the longest delay"></canvas>
+  </div>
+  <div class="runbar"><button class="btn small" id="runmc" type="button">Run Monte Carlo</button><progress id="mcProg" value="0" max="1"></progress><span id="mcMsg"></span></div>
+  <figcaption><strong>Figure 3. How well can T<sub>2</sub> be measured?</strong> Each point repeats the whole experiment 80 times with fresh shot noise and fits each run. The vertical axis is the typical error of the fitted T<sub>2</sub> as a fraction of the true value (half the 16%–84% spread). Left: more shots shrink the error as 1/√N (grey dashed line). Right: the same experiment with different longest delays; the amber line marks your current setting, and red numbers count fits that failed. The detuning noise σ is set to zero here.</figcaption>
+</figure>
+
+<div class="article" id="notes">
+
+  <section>
+    <h2>A qubit is an arrow</h2>
+    <p>A qubit is any two-level quantum system. Its state is a combination of the two levels, \(|\psi\rangle=\cos\tfrac{\theta}{2}|0\rangle+e^{i\varphi}\sin\tfrac{\theta}{2}|1\rangle\), and the two angles \(\theta,\varphi\) are the latitude and longitude of a point on a sphere. The point's position is the arrow in Figure 1:</p>
+    <div class="disp">\[\mathbf r=(x,y,z)=\bigl(\langle\sigma_x\rangle,\langle\sigma_y\rangle,\langle\sigma_z\rangle\bigr),\qquad P_1=\sin^2\tfrac{\theta}{2}=\frac{1-z}{2}.\]</div>
+    <p>Here \(\sigma_x,\sigma_y,\sigma_z\) are the Pauli matrices and \(\langle\cdot\rangle\) is the average over many repeats. The poles are the two levels, \(z=+1\) for |0⟩ and \(z=-1\) for |1⟩. Anywhere on the equator is an equal mix of both with a definite phase. A pure state sits on the surface; a state that has lost information sits inside.</p>
+    <aside class="note"><span class="tag">Reading the sphere</span>P<sub>1</sub> is what a measurement would report: the chance of finding the qubit in |1⟩. It depends only on the height z.<button class="try" type="button" data-set='{"fr":1,"dl":0,"t1":60,"t2":60}'>Almost no decay →</button></aside>
+  </section>
+
+  <section>
+    <h2>Driving it: Rabi oscillations</h2>
+    <p>Apply a drive close to the qubit's own frequency. In a frame that rotates with the drive, and keeping only the slowly varying terms (the rotating-wave approximation), the Hamiltonian is</p>
+    <div class="disp">\[H=\frac{\hbar}{2}\bigl(\Delta\,\sigma_z+\Omega\,\sigma_x\bigr),\]</div>
+    <p>where \(\Omega\) is the drive strength (the Rabi rate) and \(\Delta\) is how far the drive is from the qubit's frequency. For any operator, \(\tfrac{d}{dt}\langle\sigma_j\rangle=\tfrac{i}{\hbar}\langle[H,\sigma_j]\rangle\). The Pauli matrices obey \([\sigma_x,\sigma_y]=2i\sigma_z\) and its cyclic partners, and working through the commutators gives an equation that is just geometry:</p>
+    <div class="disp">\[\dot{\mathbf r}=\vec{\Omega}\times\mathbf r,\qquad \vec{\Omega}=(\Omega,\,0,\,\Delta).\]</div>
+    <p>The arrow turns about the axis \(\vec{\Omega}\) at a rate \(\Omega_{\text{eff}}=\sqrt{\Omega^2+\Delta^2}\). Starting from |0⟩ this gives the Rabi formula</p>
+    <div class="disp">\[P_1(t)=\frac{\Omega^2}{\Omega_{\text{eff}}^2}\,\sin^2\!\Bigl(\frac{\Omega_{\text{eff}}\,t}{2}\Bigr).\]</div>
+    <p>On resonance (\(\Delta=0\)) the arrow swings all the way from |0⟩ to |1⟩ and back. Off resonance it only reaches the height \(\Omega^2/\Omega_{\text{eff}}^2\), and it oscillates faster. A pulse that lasts half a period is a π pulse (a flip); a quarter period is a π/2 pulse (a flip to the equator).</p>
+    <aside class="note"><span class="tag">Try it</span>Set the detuning equal to the Rabi rate: the peak of P<sub>1</sub> drops to one half and the swing tilts.<button class="try" type="button" data-set='{"fr":1,"dl":0,"t1":60,"t2":60}' data-go="fig1">On resonance →</button><button class="try" type="button" data-set='{"fr":1,"dl":1,"t1":60,"t2":60}' data-go="fig1">Δ = Ω →</button></aside>
+  </section>
+
+  <section>
+    <h2>Decoherence: T<sub>1</sub> and T<sub>2</sub></h2>
+    <p>A real qubit is not isolated. Two things happen. It relaxes towards |0⟩ with a time constant \(T_1\), and the equator components, which carry the phase, wash out with a time constant \(T_2\). Adding both to the equation above gives the Bloch equations:</p>
+    <div class="disp">\[\dot x=-\Delta y-\frac{x}{T_2},\qquad \dot y=\Delta x-\Omega z-\frac{y}{T_2},\qquad \dot z=\Omega y-\frac{z-1}{T_1}.\]</div>
+    <p>The two times are not independent. Relaxation alone already destroys phase, and extra random phase kicks (pure dephasing, with time \(T_\varphi\)) only add to it:</p>
+    <div class="disp">\[\frac{1}{T_2}=\frac{1}{2T_1}+\frac{1}{T_\varphi}\quad\Longrightarrow\quad T_2\le 2T_1.\]</div>
+    <p>The sliders enforce that limit. On the sphere the arrow now spirals inwards: it shrinks (its length drops below 1) and drifts up towards |0⟩, and the oscillation in Figure 1 dies away.</p>
+    <aside class="note"><span class="tag">Try it</span>Short T<sub>2</sub> kills the oscillation quickly; with \(T_2=2T_1\) there is no pure dephasing at all.<button class="try" type="button" data-set='{"fr":1,"dl":0,"t1":8,"t2":3}' data-go="fig1">T<sub>2</sub> = 3 µs →</button><button class="try" type="button" data-set='{"fr":1,"dl":0,"t1":8,"t2":16}' data-go="fig1">T<sub>2</sub> = 2T<sub>1</sub> →</button></aside>
+  </section>
+
+  <section>
+    <h2>Measuring T<sub>2</sub> with a Ramsey experiment</h2>
+    <p>You can't watch a single qubit decay. Instead the experiment is repeated many times: put the arrow on the equator with a π/2 pulse, wait a delay \(\tau\), turn it a second time with another π/2 pulse, and measure. Each repeat (a shot) gives 0 or 1, and the fraction of 1s estimates \(P_1\). If the drive is detuned by \(\delta\) from the qubit, the arrow on the equator rotates by \(\delta\tau\) while it waits, and as it dephases its length shrinks:</p>
+    <div class="disp">\[P_1(\tau)=\tfrac12\bigl(1+e^{-\tau/T_2}\cos\delta\tau\bigr).\]</div>
+    <p>The result is fringes with an envelope. The fringe frequency gives \(\delta\), and the envelope gives \(T_2\). Pick the delays too far apart and the fringes alias, which is exactly the Nyquist limit from the filter page: with a delay step \(\Delta\tau\) the fastest fringe you can follow is \(1/(2\Delta\tau)\). The readout above turns red when you cross it.</p>
+    <aside class="note"><span class="tag">Try it</span>Raise the Ramsey detuning past the sampling limit and the fitted frequency jumps to the wrong value.<button class="try" type="button" data-set='{"rd":0.3,"qs":0,"t1":8,"t2":5,"shots":2,"npts":25,"tw":3}' data-seg='{"seq":"ramsey"}' data-go="fig2">Ramsey fringes →</button><button class="try" type="button" data-set='{"rd":1.5,"qs":0,"t1":8,"t2":5,"shots":2,"npts":25,"tw":3}' data-seg='{"seq":"ramsey"}' data-go="fig2">Too fast to sample →</button></aside>
+  </section>
+
+  <section>
+    <h2>Spin echo: T<sub>2</sub><sup>*</sup> versus T<sub>2</sub></h2>
+    <p>In a real device the qubit's frequency also wanders slowly from run to run, which is a detuning that is different each time but constant within a run. Averaged over runs, a Gaussian spread \(\sigma\) of detuning multiplies the Ramsey envelope by \(e^{-(\sigma\tau)^2/2}\). The apparent decay time, called \(T_2^{*}\), is then shorter than the true \(T_2\), and it is the slow wander you are measuring, not the qubit.</p>
+    <p>A spin echo undoes it. Put a π pulse in the middle of the wait: whatever the arrow gained from a constant detuning in the first half is undone in the second. Only the genuinely random dephasing is left:</p>
+    <div class="disp">\[P_1(\tau)=\tfrac12\bigl(1-e^{-\tau/T_2}\bigr),\quad\text{independent of }\delta\text{ and }\sigma.\]</div>
+    <aside class="note"><span class="tag">Try it</span>Turn on detuning noise and Ramsey reports a short decay time. Switch to echo and the true T<sub>2</sub> comes back.<button class="try" type="button" data-set='{"qs":0.15,"rd":0.3,"tw":1,"npts":40,"shots":2.5}' data-seg='{"seq":"ramsey"}' data-go="fig2">Ramsey with noise →</button><button class="try" type="button" data-set='{"qs":0.15,"tw":3,"npts":25}' data-seg='{"seq":"echo"}' data-go="fig2">Echo, same noise →</button></aside>
+  </section>
+
+  <section>
+    <h2>How well can T<sub>2</sub> be measured?</h2>
+    <p>Each point in Figure 2 is a count of shots, so it carries shot noise: with n shots at a true probability p, the estimate scatters by \(\sqrt{p(1-p)/n}\). The fit turns that scatter into an uncertainty on T<sub>2</sub>. Two practical questions follow, and Figure 3 answers them by simulation.</p>
+    <ul>
+      <li><strong>How many shots?</strong> The error of the fit falls as \(1/\sqrt{N}\), where N is the total number of shots. Ten times the precision costs a hundred times the shots. The slope on the left plot comes out close to −½ (a little steeper at the very lowest shot counts, where the fit struggles).</li>
+      <li><strong>How long should the delays run?</strong> A window that is too short never sees the envelope bend, so T<sub>2</sub> is poorly pinned down and some fits fail outright. A window that is far too long spends its points on a signal that has already decayed to noise. For a Ramsey experiment the minimum sits at roughly one to two T<sub>2</sub>; an echo, which has no fringes, needs to run longer.</li>
+    </ul>
+    <p>The fit also reports its own uncertainty. In the simulation the true value falls inside one reported standard deviation of the fit about two times in three, which is what an honest error bar should do (this is checked in the tests).</p>
+    <aside class="note"><span class="tag">Try it</span>Longest delay far too short, then about right, with the same shots. Then run the Monte Carlo again to see why.<button class="try" type="button" data-set='{"qs":0,"tw":0.3,"npts":25,"shots":2}' data-seg='{"seq":"ramsey"}' data-go="fig2">Window 0.3 T<sub>2</sub> →</button><button class="try" type="button" data-set='{"tw":1.5}' data-go="fig2">Window 1.5 T<sub>2</sub> →</button></aside>
+  </section>
+
+  <section>
+    <h2>What is and isn't modelled</h2>
+    <p>This is a model of one idealised qubit, and it leaves out much of what a real experiment has to deal with. It treats relaxation and dephasing as simple exponentials (a Markovian environment). Real devices often show slow noise with a 1/f spectrum, which makes the decay non-exponential. Readout is perfect apart from shot noise; real readout has assignment errors. There is no leakage to a third level, no drive-amplitude error, and the quasi-static detuning is Gaussian. The fit is plain unweighted least squares.</p>
+    <p>What was checked, in <code>test/qubit.test.js</code>:</p>
+    <ul>
+      <li>the RK4 solver against the exact matrix-exponential solution of the Bloch equations,</li>
+      <li>the undamped result against the Rabi formula, and conservation of the arrow's length,</li>
+      <li>T<sub>1</sub> and T<sub>2</sub> decay against their closed forms,</li>
+      <li>the Ramsey and echo simulations (with finite-length pulses) against the formulas above, to within about 1%,</li>
+      <li>the fit recovers T<sub>2</sub> and the detuning exactly from noiseless data,</li>
+      <li>the Monte Carlo error scales as \(1/\sqrt{N}\), and the fit's one-sigma error bars cover the truth about 68% of the time.</li>
+    </ul>
+    <p>The finite-pulse simulation differs from the formula by a small amount for a physical reason: a pulse of finite length also lets the arrow precess a little while it is being turned. The fit leaves the phase of the fringes free, so it is not affected.</p>
+  </section>
+
+</div>
+
+<footer>
+  <p>© <span id="yr">2025</span> Yousef Fayad · <a href="https://github.com/sef1002">GitHub</a></p>
+</footer>
+
+</div>
+<noscript>This page draws its figures with JavaScript. Enable it to use the qubit lab.</noscript>
+<script src="qubit.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
